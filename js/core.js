@@ -45,8 +45,8 @@ const placeholderArt = (() => {
 })();
 const currentArt = () => state.art || placeholderArt;
 function artSize(a = currentArt()) { return [a.naturalWidth || a.width || 1000, a.naturalHeight || a.height || 1000]; }
-function drawArt(ctx, area, t) {
-  const a = currentArt(), [aw, ah] = artSize(a);
+function drawArt(ctx, area, t, a = currentArt()) {
+  const [aw, ah] = artSize(a);
   const s = Math.min(area.w / aw, area.h / ah) * t.scale;
   ctx.save();
   ctx.translate(area.x + area.w / 2 + t.x * area.w, area.y + area.h / 2 + t.y * area.h);

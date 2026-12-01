@@ -19,9 +19,13 @@ function compressImage(img, max, q = .82) {
 function sharePayload(withArt, artMax = 640, cardMax = 560, q = .82) {
   const id = state.product;
   const d = { c: state.colors[id] || {}, g: state.toggles[id] || {}, t: tf(id), k: state.tf[CARD_KEY], v: state.cam[id], s: state.so, f: state.format, w: state.watermark };
+  // torres de xícaras: posição de cada xícara
+  const cups = Object.keys(state.tf).filter(k => k.startsWith(id + '#'));
+  if (cups.length) d.u = Object.fromEntries(cups.map(k => [k.slice(id.length + 1), state.tf[k]]));
   const out = { ver: id, d: b64u.enc(JSON.stringify(d)) };
   if (withArt && state.art) out.a = compressImage(state.art, artMax, q);
   if (withArt && id === 'bottonCartao' && state.cardArt) out.ca = compressImage(state.cardArt, cardMax, q);
+  if (withArt) for (let i = 0; i < 4; i++) { const a = state.cupArt[id + '#' + i]; if (a) out['xa' + i] = compressImage(a, artMax, q); }
   return out;
 }
 const baseUrl = () => location.href.split('#')[0];
@@ -30,6 +34,7 @@ function shareLink(withArt) {
   let h = '#ver=' + encodeURIComponent(p.ver) + '&d=' + p.d;
   if (p.a) h += '&a=' + encodeURIComponent(p.a);
   if (p.ca) h += '&ca=' + encodeURIComponent(p.ca);
+  for (let i = 0; i < 4; i++) if (p['xa' + i]) h += `&xa${i}=` + encodeURIComponent(p['xa' + i]);
   return baseUrl() + h;
 }
 
@@ -149,7 +154,7 @@ async function openClientLink() {
   window.savePrefs = () => {}; window.saveScene = () => {};
   try {
     const d = JSON.parse(b64u.dec(p.get('d') || ''));
-    state.colors[id] = d.c || {}; state.toggles[id] = d.g || {}; if (d.t) state.tf[id] = d.t; if (d.k) state.tf[CARD_KEY] = d.k; if (d.v) state.cam[id] = d.v;
+    state.colors[id] = d.c || {}; state.toggles[id] = d.g || {}; if (d.t) state.tf[id] = d.t; if (d.k) state.tf[CARD_KEY] = d.k; if (d.u) Object.entries(d.u).forEach(([k, v]) => state.tf[id + '#' + k] = v); if (d.v) state.cam[id] = d.v;
     if (d.s) { state.so = { ...state.so, ...d.s, table: { ...state.so.table, ...(d.s.table || {}) }, shadow: { ...state.so.shadow, ...(d.s.shadow || {}) } }; markScene('all'); }
     if (d.f && FORMATS[d.f]) { state.format = d.f; $('#format').value = d.f; }
     state.watermark = d.w || ''; $('#wm').value = state.watermark;
@@ -157,6 +162,7 @@ async function openClientLink() {
   try {
     if (p.get('a')) { state.art = await loadImage(p.get('a')); artStamp++; }
     if (p.get('ca')) { state.cardArt = await loadImage(p.get('ca')); cardStamp++; }
+    for (let i = 0; i < 4; i++) if (p.get('xa' + i)) state.cupArt[id + '#' + i] = await loadImage(p.get('xa' + i));
   } catch (e) {}
   if (state.art) {
     document.querySelectorAll('.artThumb').forEach(i => { i.src = state.art.src; i.classList.remove('hidden'); });

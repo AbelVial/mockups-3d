@@ -17,9 +17,18 @@ const is3D = id => !!PRODUCTS[id];
 const getTpl = id => state.templates.find(t => t.id === id);
 const nameOf = id => PRODUCTS[id]?.name || getTpl(id)?.name || '';
 
-const editKey = () => state.product === 'bottonCartao' && state.layer === 'card' ? CARD_KEY : state.product;
+/* torres de xícaras: com "arte diferente em cada xícara", cada xícara tem arte e posição próprias */
+state.cup = 0; state.cupArt = {}; let cupStamp = 0;
+const multiCup = id => !!(PRODUCTS[id]?.toggles.some(d => d.key === 'multi') && togglesOf(id).multi);
+const cupCount = id => model(id).texs?.length || 1;
+const cupKey = (id, i) => i ? id + '#' + i : id;            // a 1ª xícara usa a posição principal do produto
+const cupArt = (id, i) => state.cupArt[id + '#' + i] || currentArt();
+function editCup() { const id = state.product; return id && multiCup(id) ? Math.min(state.cup, cupCount(id) - 1) : -1; }
+const editKey = () => state.product === 'bottonCartao' && state.layer === 'card' ? CARD_KEY : editCup() > 0 ? cupKey(state.product, editCup()) : state.product;
+const editArt = () => editCup() >= 0 ? cupArt(state.product, editCup()) : currentArt();
 function tf(id = editKey()) {
   if (id === CARD_KEY) return cardTf();
+  if (!state.tf[id] && id.includes('#')) state.tf[id] = { ...tf(id.split('#')[0]) };   // nova xícara começa igual à primeira
   if (!state.tf[id]) state.tf[id] = { scale: PRODUCTS[id]?.scale ?? 1, x: 0, y: 0, rot: 0 };
   return state.tf[id];
 }
@@ -37,7 +46,12 @@ function togglesOf(id) {
 function paintTexture(id) {
   const P = PRODUCTS[id], m = model(id), c = colorsOf(id), tg = togglesOf(id);
   if (m.custom) { m.apply(c, tg); m.updateDecal(tf(id)); return; }
-  const { ctx, canvas, tex } = m.tex, W = canvas.width, H = canvas.height;
+  const multi = m.texs && multiCup(id);
+  (multi ? m.texs : [m.tex]).forEach((T, i) => paintSurface(P, m, T, c, tg, multi ? cupArt(id, i) : currentArt(), tf(multi ? cupKey(id, i) : id)));
+  if (m.apply) m.apply(c, tg);
+}
+function paintSurface(P, m, T, c, tg, art, t) {
+  const { ctx, canvas, tex } = T, W = canvas.width, H = canvas.height;
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = c.body; ctx.fillRect(0, 0, W, H);
   if (P.fabric) {
@@ -47,11 +61,10 @@ function paintTexture(id) {
   }
   if (P.fabric) ctx.globalAlpha = .96;
   // a arte pode ocupar o produto inteiro (a área é só a sugestão); nas peças que dão a volta, o que passa de uma ponta continua na outra
-  for (const off of (m.wrap || m.clip) ? [-W, 0, W] : [0]) { ctx.save(); ctx.translate(off, 0); drawArt(ctx, m.area, tf(id)); ctx.restore(); }
+  for (const off of (m.wrap || m.clip) ? [-W, 0, W] : [0]) { ctx.save(); ctx.translate(off, 0); drawArt(ctx, m.area, t, art); ctx.restore(); }
   ctx.globalAlpha = 1;
   if (m.paintExtra) m.paintExtra(ctx, W, H, c, tg);
   tex.needsUpdate = true;
-  if (m.apply) m.apply(c, tg);
 }
 function camOf(id) {
   if (!state.cam[id]) state.cam[id] = { ...model(id).cam };
@@ -337,7 +350,7 @@ function renderOptions() {
   P.toggles.forEach(d => {
     const l = document.createElement('label'); l.className = 'check';
     l.innerHTML = `<input type="checkbox" ${tg[d.key] ? 'checked' : ''}> ${d.label}`;
-    l.querySelector('input').onchange = e => { (state.toggles[id] ||= {})[d.key] = e.target.checked; savePrefs(); thumbsDirty = true; draw(); };
+    l.querySelector('input').onchange = e => { (state.toggles[id] ||= {})[d.key] = e.target.checked; savePrefs(); thumbsDirty = true; draw(); if (d.key === 'multi') { syncCupUI(); if (e.target.checked) toast('Escolha a xícara em “Posição da arte” e envie a arte de cada uma'); } };
     box.append(l);
   });
 }
@@ -351,6 +364,7 @@ function syncUI() {
   const t = tf(), tpl = getTpl(id), d3 = is3D(id);
   $('#layerSeg').classList.toggle('hidden', id !== 'bottonCartao');
   $('#layerSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.l === state.layer));
+  syncCupUI();
   $('#prodName').textContent = $('#crumbName').textContent = nameOf(id);
   let ts = thumbs[id]?.src;
   if (!ts) { try { ts = (is3D(id) ? snap3D(id, 160) : exportCanvas(id, 0, false)).toDataURL('image/png'); } catch (e) { ts = ''; } }
@@ -421,7 +435,7 @@ $('#rot').oninput = e => { tf().rot = +e.target.value; artChanged(); };
 $('#center').onclick = () => { const t = tf(); t.x = t.y = 0; t.rot = 0; syncUI(); artChanged(); };
 $('#fit').onclick = () => { const t = tf(); t.scale = 1; t.x = t.y = 0; syncUI(); artChanged(); };
 $('#cover').onclick = () => {
-  const card = editKey() === CARD_KEY, area = card ? cardArea() : currentArea(), [aw, ah] = artSize(card ? cardImage() : undefined), t = tf(), id = state.product, m = is3D(id) && model(id);
+  const card = editKey() === CARD_KEY, area = card ? cardArea() : currentArea(), [aw, ah] = artSize(card ? cardImage() : editArt()), t = tf(), id = state.product, m = is3D(id) && model(id);
   if (!card && m && !m.custom && (m.clip || m.wrap)) {   // peças que dão a volta: a arte ocupa a altura toda (ou a volta toda, se for larga)
     const T = m.tex.canvas, A = m.area;
     t.scale = Math.min(T.width / aw, T.height / ah) / Math.min(A.w / aw, A.h / ah);
@@ -598,6 +612,7 @@ view3d.addEventListener('dblclick', e => {
   const m = model(state.product);
   if (editKey() === CARD_KEY) { const h = ray.intersectObject(m.card, true)[0]; if (h && h.uv) { const t = tf(); t.x = h.uv.x - .5; t.y = .5 - h.uv.y; syncUI(); artChanged(); } return; }
   const hit = ray.intersectObject(m.printable, true)[0];
+  if (hit && hit.object.userData.cup != null && multiCup(state.product)) state.cup = hit.object.userData.cup;   // dois cliques numa xícara: passa a editar ela
   if (hit && m.custom) {
     const t = tf(); m.fromHit(hit.point, t);
     syncUI(); artChanged(); return;
@@ -802,8 +817,28 @@ $('#glbFile').onchange = async e => {
 };
 
 $('#layerSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.layer = b.dataset.l; syncUI(); });
+function syncCupUI() {
+  const id = state.product, on = !!id && is3D(id) && multiCup(id), seg = $('#cupSeg'), box = $('#cupArtBox');
+  seg.classList.toggle('hidden', !on); box.classList.toggle('hidden', !on);
+  if (!on) return;
+  const n = cupCount(id), cur = editCup();
+  seg.innerHTML = Array.from({ length: n }, (_, i) => `<button data-i="${i}" class="${i === cur ? 'on' : ''}">Xícara ${i + 1}</button>`).join('');
+  seg.querySelectorAll('button').forEach(b => b.onclick = () => { state.cup = +b.dataset.i; syncUI(); });
+  const own = !!state.cupArt[id + '#' + cur];
+  box.innerHTML = `<button class="btn sm" data-a="up"><svg class="i"><use href="#i-upload"/></svg>${own ? 'Trocar arte' : 'Enviar arte'}</button>` +
+    (own ? `<button class="btn sm" data-a="rm">Usar arte principal</button>` : '') +
+    `<p class="hint"><svg class="i"><use href="#i-info"/></svg><span>${own ? `A xícara ${cur + 1} tem arte própria.` : `A xícara ${cur + 1} ainda usa a arte principal.`} Dois cliques numa xícara também a selecionam.</span></p>`;
+  box.querySelector('[data-a=up]').onclick = () => { const f = $('#extraFile'); f.dataset.key = 'cup'; f.click(); };
+  const rm = box.querySelector('[data-a=rm]');
+  if (rm) rm.onclick = () => { delete state.cupArt[id + '#' + cur]; cupStamp++; thumbsDirty = true; draw(); syncCupUI(); };
+}
 $('#extraFile').onchange = async e => {
   const f = e.target.files[0], key = e.target.dataset.key; e.target.value = ''; if (!f) return;
+  if (key === 'cup') {
+    try { state.cupArt[state.product + '#' + editCup()] = await loadImage(f); cupStamp++; thumbsDirty = true; draw(); syncCupUI(); toast(`Arte aplicada na xícara ${editCup() + 1}`); }
+    catch (er) { toast('Não consegui abrir essa imagem'); }
+    return;
+  }
   try { state[key] = await loadImage(f); if (key === 'cardArt') { cardStamp++; delete state.tf[CARD_KEY]; state.layer = 'card'; syncUI(); } thumbsDirty = true; draw(); renderOptions(); toast('Arte do cartão aplicada'); }
   catch (er) { toast('Não consegui abrir essa imagem'); }
 };

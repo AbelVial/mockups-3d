@@ -17,7 +17,7 @@
       if (m.custom) return { AW: m.area.w * 2, AH: m.area.h * 2, bg: c.body, wrap: false };
       // superfície inteira do produto (a textura), nas mesmas unidades da área
       const T = m.tex.canvas, surf = { x: -m.area.x, y: -m.area.y, w: T.width, h: T.height };
-      return { AW: m.area.w, AH: m.area.h, bg: c.body, label: m.clip ? 'Área sugerida · a arte pode cobrir o produto todo' : m.label, surf, fitSurf: !!(m.clip || m.wrap) };
+      return { img: editArt(), AW: m.area.w, AH: m.area.h, bg: c.body, label: editCup() >= 0 ? `Xícara ${editCup() + 1} · arte pode cobrir a xícara toda` : m.clip ? 'Área sugerida · a arte pode cobrir o produto todo' : m.label, surf, fitSurf: !!(m.clip || m.wrap) };
     }
     const a = tplArea(getTpl(id)); return { AW: Math.max(1, a.w), AH: Math.max(1, a.h), bg: '#ffffff' };
   }
@@ -149,8 +149,8 @@
   (function watch() {
     requestAnimationFrame(watch);
     if (card.classList.contains('hidden') || !state.product || !document.body.classList.contains('editing')) return;
-    const id = state.product, t = tf(id);
-    const key = [id, state.layer, cardStamp, t.x, t.y, t.scale, t.rot, artStamp, state.art ? 1 : 0, is3D(id) ? colorsOf(id).body : '', cv.clientWidth, cv.clientHeight, !!(is3D(id) && model(id).custom)].join('|');
+    const id = state.product, t = tf();
+    const key = [id, state.layer, cardStamp, editCup(), cupStamp, t.x, t.y, t.scale, t.rot, artStamp, state.art ? 1 : 0, is3D(id) ? colorsOf(id).body : '', cv.clientWidth, cv.clientHeight, !!(is3D(id) && model(id).custom)].join('|');
     if (key !== lastKey && !drag) { lastKey = key; draw(); }
   })();
   window.aeRedraw = () => { if (!card.classList.contains("hidden")) draw(); };

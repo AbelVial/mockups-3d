@@ -106,13 +106,16 @@ function stackCup(outer, inner) {
   return { g, body };
 }
 function buildCupTower(n) {
-  const T = makeTex(2048, Math.round(2048 * STACK.H / (TAU * STACK.R)));
-  const outer = glossy({ map: T.tex, side: THREE.DoubleSide }), inner = glossy({ side: THREE.DoubleSide });
+  const TW = 2048, TH = Math.round(2048 * STACK.H / (TAU * STACK.R));
+  // uma textura por xícara: com "arte diferente em cada xícara" cada uma recebe a sua; senão todas usam a primeira
+  const texs = [], mats = [];
+  for (let i = 0; i < n; i++) { const T = makeTex(TW, TH); texs.push(T); mats.push(glossy({ map: T.tex, side: THREE.DoubleSide })); }
+  const inner = glossy({ side: THREE.DoubleSide });
   const wire = std({ color: 0xeeeeee, metalness: .55, roughness: .3 });
   const g = new THREE.Group(), bodies = new THREE.Group(), y0 = n > 1 ? .12 : 0;
   for (let i = 0; i < n; i++) {
-    const c = stackCup(outer, inner); c.g.position.y = y0 + i * STACK.pitch; g.add(c.g);
-    c.g.remove(c.body); c.body.position.y = c.g.position.y; bodies.add(c.body);
+    const c = stackCup(mats[0], inner); c.g.position.y = y0 + i * STACK.pitch; g.add(c.g);
+    c.g.remove(c.body); c.body.position.y = c.g.position.y; c.body.userData.cup = i; bodies.add(c.body);
   }
   g.add(bodies);
   const top = y0 + (n - 1) * STACK.pitch + STACK.H + .06;
@@ -126,14 +129,18 @@ function buildCupTower(n) {
     }
   }
   g.rotation.y = Math.PI / 2;            // estampa de frente, alças à direita
-  const Hh = T.canvas.height, gap = Math.round(2048 * 40 / 360 / 2);
-  return { group: g, printable: bodies, tex: T, clip: true, height: top,
-    label: n > 1 ? 'Área de impressão: volta inteira (a mesma arte em todas as xícaras)' : 'Área de impressão: volta inteira (as pontas encontram a alça)',
-    area: { x: gap, y: Math.round(Hh * .05), w: 2048 - gap * 2, h: Math.round(Hh * .6) },
-    apply(c) { inner.color.set(c.inner); if (c.rack) wire.color.set(c.rack); } };
+  const gap = Math.round(2048 * 40 / 360 / 2);
+  return { group: g, printable: bodies, tex: texs[0], texs: n > 1 ? texs : null, clip: true, height: top,
+    label: n > 1 ? 'Área de impressão: volta inteira de cada xícara' : 'Área de impressão: volta inteira (as pontas encontram a alça)',
+    area: { x: gap, y: Math.round(TH * .05), w: 2048 - gap * 2, h: Math.round(TH * .6) },
+    apply(c, tg) {
+      inner.color.set(c.inner); if (c.rack) wire.color.set(c.rack);
+      bodies.children.forEach((b, i) => b.material = tg.multi ? mats[i] : mats[0]);
+    } };
 }
 const cupColors = [{ key: 'body', label: 'Cor da xícara', pal: PAL.geral, def: '#ffffff' }, { key: 'inner', label: 'Interior e alça', pal: PAL.geral, def: '#ffffff' }];
 const rackColor = { key: 'rack', label: 'Suporte de arame', pal: PAL.metal, def: '#ffffff' };
+const multiToggle = [{ key: 'multi', label: 'Arte diferente em cada xícara', def: false }];
 defProduct('xicara75', {
   name: 'Xícara 75 ml', desc: 'Porcelana empilhável, sem pires', scale: 1.05, colors: cupColors,
   build() {
@@ -142,14 +149,14 @@ defProduct('xicara75', {
   },
 });
 defProduct('torre2', {
-  name: 'Torre com duas xícaras', desc: '2 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor],
+  name: 'Torre com duas xícaras', desc: '2 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor], toggles: multiToggle,
   build() {
     const m = buildCupTower(2); m.group.position.y = -m.height / 2;
     return { ...m, ground: -m.height / 2, cam: { theta: 1.0, phi: 1.32, dist: 8.4 } };
   },
 });
 defProduct('torre4', {
-  name: 'Torre de quatro xícaras', desc: '4 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor],
+  name: 'Torre de quatro xícaras', desc: '4 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor], toggles: multiToggle,
   build() {
     const m = buildCupTower(4); m.group.position.y = -m.height / 2;
     return { ...m, ground: -m.height / 2, cam: { theta: 1.0, phi: 1.36, dist: 11 } };
