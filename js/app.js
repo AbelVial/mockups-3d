@@ -24,12 +24,14 @@ const cupCount = id => model(id).texs?.length || 1;
 const cupKey = (id, i) => i ? id + '#' + i : id;            // a 1ª xícara usa a posição principal do produto
 const cupArt = (id, i) => state.cupArt[id + '#' + i] || currentArt();
 function editCup() { const id = state.product; return id && multiCup(id) ? Math.min(state.cup, cupCount(id) - 1) : -1; }
+// posição horizontal padrão da arte (xícaras 75 ml: de frente, com a alça de lado)
+const homeX = id => PRODUCTS[(id || '').split('#')[0]]?.artX || 0;
 const editKey = () => state.product === 'bottonCartao' && state.layer === 'card' ? CARD_KEY : editCup() > 0 ? cupKey(state.product, editCup()) : state.product;
 const editArt = () => editCup() >= 0 ? cupArt(state.product, editCup()) : currentArt();
 function tf(id = editKey()) {
   if (id === CARD_KEY) return cardTf();
   if (!state.tf[id] && id.includes('#')) state.tf[id] = { ...tf(id.split('#')[0]) };   // nova xícara começa igual à primeira
-  if (!state.tf[id]) state.tf[id] = { scale: PRODUCTS[id]?.scale ?? 1, x: 0, y: 0, rot: 0 };
+  if (!state.tf[id]) state.tf[id] = { scale: PRODUCTS[id]?.scale ?? 1, x: homeX(id), y: 0, rot: 0 };
   return state.tf[id];
 }
 function colorsOf(id) {
@@ -250,7 +252,7 @@ async function makeThumbs() {
     await new Promise(r => setTimeout(r, 0));
     if (job !== thumbJob) return;
     try {
-      const TH = { caneca: .45, chopp: .45, xicara: .5, xicara75: .5, torre2: .5, torre4: .5 }, keep = state.cam[id];
+      const TH = { caneca: .45, chopp: .45, xicara: .5, xicara75: 1.5, torre2: 1.5, torre4: 1.5 }, keep = state.cam[id];
       if (TH[id] != null && is3D(id) && !keep) state.cam[id] = { ...model(id).cam, theta: TH[id] };   // miniatura com a arte de frente
       const c = is3D(id) ? snap3D(id, 420) : exportCanvas(id, 0, false);
       if (TH[id] != null && !keep) delete state.cam[id];
@@ -432,8 +434,8 @@ $('#scale').oninput = e => { tf().scale = e.target.value / 100; artChanged(); };
 $('#posX').oninput = e => { tf().x = e.target.value / 100; artChanged(); };
 $('#posY').oninput = e => { tf().y = e.target.value / 100; artChanged(); };
 $('#rot').oninput = e => { tf().rot = +e.target.value; artChanged(); };
-$('#center').onclick = () => { const t = tf(); t.x = t.y = 0; t.rot = 0; syncUI(); artChanged(); };
-$('#fit').onclick = () => { const t = tf(); t.scale = 1; t.x = t.y = 0; syncUI(); artChanged(); };
+$('#center').onclick = () => { const t = tf(); t.x = homeX(state.product); t.y = 0; t.rot = 0; syncUI(); artChanged(); };
+$('#fit').onclick = () => { const t = tf(); t.scale = 1; t.x = homeX(state.product); t.y = 0; syncUI(); artChanged(); };
 $('#cover').onclick = () => {
   const card = editKey() === CARD_KEY, area = card ? cardArea() : currentArea(), [aw, ah] = artSize(card ? cardImage() : editArt()), t = tf(), id = state.product, m = is3D(id) && model(id);
   if (!card && m && !m.custom && (m.clip || m.wrap)) {   // peças que dão a volta: a arte ocupa a altura toda (ou a volta toda, se for larga)

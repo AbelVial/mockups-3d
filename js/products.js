@@ -93,46 +93,55 @@ defProduct('xicara', {
   },
 });
 /* ---- xícara empilhável 75 ml (parede reta, pé estreito que encaixa na de baixo) e torres com suporte de arame ---- */
-const STACK = { H: 1, R: .8, pitch: .82 };      // altura, raio da boca, distância entre xícaras empilhadas
-function stackCup(outer, inner) {
-  const { H, R } = STACK, g = new THREE.Group();
-  const body = new THREE.Mesh(lathe([[0, 0], [.5, 0], [.54, .02], [.56, .06], [.56, .17], [.6, .21], [.7, .25], [.76, .3], [.79, .4], [R, .6], [R, H]], 0, H, 160, Math.PI / 2), outer);
+/* ---- xícara empilhável 75 ml: parede reta, quina de baixo arredondada, pé baixo e mais estreito
+        (na torre o pé entra na xícara de baixo e o corpo apoia direto na borda dela) ---- */
+const CUP = { R: .8, F: .14, RF: .58 };
+const CUP_ART_X = .25 * 2048 / (2048 - 2 * Math.round(2048 * 40 / 360 / 2));   // arte começa 90° ao lado da alça (de frente com a alça à direita)          // raio da boca, altura do pé, raio do pé
+function stackCup(outer, inner, Hb) {
+  const { R, F, RF } = CUP, top = F + Hb, g = new THREE.Group();
+  const body = new THREE.Mesh(lathe([[0, 0], [RF - .04, 0], [RF - .015, .008], [RF - .004, .03], [RF, F - .01], [RF + .02, F],
+    [R - .12, F + .004], [R - .06, F + .016], [R - .025, F + .042], [R - .01, F + .08], [R - .004, F + .14], [R, top - .02], [R, top]], 0, top, 160, Math.PI / 2), outer);
   g.add(body);
-  g.add(new THREE.Mesh(lathe([[0, .14], [.46, .14], [.6, .22], [.7, .32], [.75, .5], [.76, H]], 0, H), inner));
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(.78, .021, 14, 140), inner);
-  rim.rotation.x = Math.PI / 2; rim.position.y = H; g.add(rim);
-  const h = tube([[.79, .86, 0], [1.04, .9, 0], [1.16, .68, 0], [1.05, .45, 0], [.79, .42, 0]], .05, inner);
-  h.scale.z = .75; g.add(h);
-  return { g, body };
+  g.add(new THREE.Mesh(lathe([[0, F + .07], [R - .17, F + .07], [R - .09, F + .1], [R - .055, F + .16], [R - .046, F + .3], [R - .044, top]], 0, top), inner));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R - .022, .022, 14, 160), inner);
+  rim.rotation.x = Math.PI / 2; rim.position.y = top; g.add(rim);
+  // alça em gota: mais larga em cima, presa perto da boca e na metade de baixo do corpo
+  const hy = k => F + Hb * k;
+  const h = tube([[R - .03, hy(.84), 0], [R + .2, hy(.9), 0], [R + .42, hy(.8), 0], [R + .46, hy(.6), 0], [R + .32, hy(.42), 0], [R + .14, hy(.33), 0], [R - .03, hy(.3), 0]], .068, inner, false, 140);
+  h.scale.z = .72; g.add(h);
+  return { g, body, top };
 }
-function buildCupTower(n) {
-  const TW = 2048, TH = Math.round(2048 * STACK.H / (TAU * STACK.R));
+function buildCupTower(n, Hb) {
+  const { R, F } = CUP, total = F + Hb;
+  const TW = 2048, TH = Math.round(2048 * total / (TAU * R));
   // uma textura por xícara: com "arte diferente em cada xícara" cada uma recebe a sua; senão todas usam a primeira
   const texs = [], mats = [];
   for (let i = 0; i < n; i++) { const T = makeTex(TW, TH); texs.push(T); mats.push(glossy({ map: T.tex, side: THREE.DoubleSide })); }
   const inner = glossy({ side: THREE.DoubleSide });
   const wire = std({ color: 0xeeeeee, metalness: .55, roughness: .3 });
-  const g = new THREE.Group(), bodies = new THREE.Group(), y0 = n > 1 ? .12 : 0;
+  const g = new THREE.Group(), bodies = new THREE.Group(), y0 = n > 1 ? .07 : 0, pitch = Hb + .004;   // a de cima apoia na borda da de baixo
   for (let i = 0; i < n; i++) {
-    const c = stackCup(mats[0], inner); c.g.position.y = y0 + i * STACK.pitch; g.add(c.g);
+    const c = stackCup(mats[0], inner, Hb); c.g.position.y = y0 + i * pitch; g.add(c.g);
     c.g.remove(c.body); c.body.position.y = c.g.position.y; c.body.userData.cup = i; bodies.add(c.body);
   }
   g.add(bodies);
-  const top = y0 + (n - 1) * STACK.pitch + STACK.H + .06;
-  if (n > 1) {                       // suporte de arame: aro da base, cruzeta sob a primeira xícara, 4 hastes e aro no alto
-    const r = .022, ring = (rad, y) => { const m = new THREE.Mesh(new THREE.TorusGeometry(rad, r, 10, 160), wire); m.rotation.x = Math.PI / 2; m.position.y = y; g.add(m); };
-    ring(1.45, r); ring(.92, top); ring(.45, .1);
+  const top = y0 + (n - 1) * pitch + total + .035;
+  if (n > 1) {                       // suporte de arame: aro grande na base, aro pequeno com cruzeta sob a 1ª xícara, 4 hastes retas e aro no alto
+    const r = .02, RR = R + .07, ring = (rad, y) => { const m = new THREE.Mesh(new THREE.TorusGeometry(rad, r, 10, 160), wire); m.rotation.x = Math.PI / 2; m.position.y = y; g.add(m); };
+    ring(2 * R, r); ring(RR, .05); ring(RR, top);
     for (let k = 0; k < 4; k++) {
       const a = Math.PI / 4 + k * Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a), P = (d, y) => [d * cs, y, d * sn];
-      g.add(tube([P(1.45, r), P(1.2, .05), P(.98, .2), P(.92, .4), P(.92, top * .7), P(.92, top)], r, wire, false, 80));
-      g.add(tube([P(1.3, .03), P(.7, .08), P(0, .1)], r, wire, false, 20));
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(r, r, top - .05, 10), wire);
+      rod.position.set(RR * cs, (top + .05) / 2, RR * sn); g.add(rod);
+      g.add(tube([P(RR, .05), P(RR + .1, .03), P(2 * R, r)], r, wire, false, 16));      // perna até o aro da base
+      g.add(tube([P(RR, .05), P(0, .06)], r, wire, false, 4));                           // cruzeta onde a 1ª xícara apoia
     }
   }
   g.rotation.y = Math.PI / 2;            // estampa de frente, alças à direita
   const gap = Math.round(2048 * 40 / 360 / 2);
-  return { group: g, printable: bodies, tex: texs[0], texs: n > 1 ? texs : null, clip: true, height: top,
+  return { group: g, printable: bodies, tex: texs[0], texs: n > 1 ? texs : null, clip: true, height: Math.max(top, total),
     label: n > 1 ? 'Área de impressão: volta inteira de cada xícara' : 'Área de impressão: volta inteira (as pontas encontram a alça)',
-    area: { x: gap, y: Math.round(TH * .05), w: 2048 - gap * 2, h: Math.round(TH * .6) },
+    area: { x: gap, y: Math.round(TH * .05), w: 2048 - gap * 2, h: Math.round(TH * (Hb - .14 - .05 * total) / total) },
     apply(c, tg) {
       inner.color.set(c.inner); if (c.rack) wire.color.set(c.rack);
       bodies.children.forEach((b, i) => b.material = tg.multi ? mats[i] : mats[0]);
@@ -142,24 +151,24 @@ const cupColors = [{ key: 'body', label: 'Cor da xícara', pal: PAL.geral, def: 
 const rackColor = { key: 'rack', label: 'Suporte de arame', pal: PAL.metal, def: '#ffffff' };
 const multiToggle = [{ key: 'multi', label: 'Arte diferente em cada xícara', def: false }];
 defProduct('xicara75', {
-  name: 'Xícara 75 ml', desc: 'Porcelana empilhável, sem pires', scale: 1.05, colors: cupColors,
+  name: 'Xícara 75 ml', artX: CUP_ART_X, desc: 'Porcelana empilhável, sem pires', scale: 1.05, colors: cupColors,
   build() {
-    const m = buildCupTower(1); m.group.position.y = -.5;
-    return { ...m, ground: -.5, cam: { theta: 1.0, phi: 1.25, dist: 6.6 } };
+    const m = buildCupTower(1, 1.25); m.group.position.y = -m.height / 2;
+    return { ...m, ground: -m.height / 2, cam: { theta: 1.5, phi: 1.36, dist: 6.6 } };
   },
 });
 defProduct('torre2', {
-  name: 'Torre com duas xícaras', desc: '2 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor], toggles: multiToggle,
+  name: 'Torre com duas xícaras', artX: CUP_ART_X, desc: '2 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor], toggles: multiToggle,
   build() {
-    const m = buildCupTower(2); m.group.position.y = -m.height / 2;
-    return { ...m, ground: -m.height / 2, cam: { theta: 1.0, phi: 1.32, dist: 8.4 } };
+    const m = buildCupTower(2, 1); m.group.position.y = -m.height / 2;
+    return { ...m, ground: -m.height / 2, cam: { theta: 1.5, phi: 1.36, dist: 8.4 } };
   },
 });
 defProduct('torre4', {
-  name: 'Torre de quatro xícaras', desc: '4 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor], toggles: multiToggle,
+  name: 'Torre de quatro xícaras', artX: CUP_ART_X, desc: '4 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor], toggles: multiToggle,
   build() {
-    const m = buildCupTower(4); m.group.position.y = -m.height / 2;
-    return { ...m, ground: -m.height / 2, cam: { theta: 1.0, phi: 1.36, dist: 11 } };
+    const m = buildCupTower(4, 1); m.group.position.y = -m.height / 2;
+    return { ...m, ground: -m.height / 2, cam: { theta: 1.5, phi: 1.4, dist: 12.8 } };
   },
 });
 defProduct('garrafa', {
@@ -621,7 +630,7 @@ defProduct('azulejo', {
     const wood = std({ roughness: .75 }), { g, tile, T } = buildTileOnStand(1.6, wood);
     g.position.y = -1;
     return { group: g, printable: tile, tex: T, area: { x: 0, y: 0, w: 2048, h: 2048 },
-      ground: -1, cam: { theta: .45, phi: 1.36, dist: 7.6 }, apply(c) { wood.color.set(c.wood); } };
+      ground: -1, cam: { theta: 1.5, phi: 1.36, dist: 7.6 }, apply(c) { wood.color.set(c.wood); } };
   },
 });
 defProduct('relogio', {
@@ -648,7 +657,7 @@ defProduct('relogio', {
     const mech = new THREE.Mesh(new THREE.BoxGeometry(.56, .56, .16), std({ color: 0x1b1b1b, roughness: .5 })); mech.position.z = -.016 - .08; tg.add(mech);
     g.position.y = -1.15;
     return { group: g, printable: tile, tex: T, area: { x: 0, y: 0, w: 2048, h: 2048 },
-      ground: -1.15, cam: { theta: .45, phi: 1.36, dist: 8.8 },
+      ground: -1.15, cam: { theta: 1.5, phi: 1.36, dist: 8.8 },
       apply(cc) { wood.color.set(cc.wood); hm.color.set(cc.hands); },
       paintExtra(ctx, W, H, cc, tg) {
         if (!tg.numbers) return;
