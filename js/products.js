@@ -12,7 +12,7 @@ const PAL = {
 };
 const CATEGORIES = [
   ['Vestuário', ['camiseta', 'body', 'bone', 'chinelo', 'mascara']],
-  ['Canecas e bebidas', ['caneca', 'xicara', 'chopp', 'garrafa']],
+  ['Canecas e bebidas', ['caneca', 'xicara', 'xicara75', 'torre2', 'torre4', 'chopp', 'garrafa']],
   ['Decoração', ['azulejo', 'relogio', 'almofada']],
   ['Brindes e acessórios', ['botton', 'bottonCartao', 'chaveiro', 'almochaveiro', 'mousepad']],
 ];
@@ -90,6 +90,69 @@ defProduct('xicara', {
     return { group: g, printable: cup, tex: T, clip: true, label: 'Área de impressão: volta inteira (as pontas encontram a alça)', area: { x: gap, y: Math.round(H * .12), w: 2048 - gap * 2, h: Math.round(H * .72) },
       ground: -.42, cam: { theta: 1.0, phi: 1.2, dist: 6.6 },
       apply(c) { inner.color.set(c.inner); sauc.color.set(c.saucer); } };
+  },
+});
+/* ---- xícara empilhável 75 ml (parede reta, pé estreito que encaixa na de baixo) e torres com suporte de arame ---- */
+const STACK = { H: 1, R: .8, pitch: .82 };      // altura, raio da boca, distância entre xícaras empilhadas
+function stackCup(outer, inner) {
+  const { H, R } = STACK, g = new THREE.Group();
+  const body = new THREE.Mesh(lathe([[0, 0], [.5, 0], [.54, .02], [.56, .06], [.56, .17], [.6, .21], [.7, .25], [.76, .3], [.79, .4], [R, .6], [R, H]], 0, H, 160, Math.PI / 2), outer);
+  g.add(body);
+  g.add(new THREE.Mesh(lathe([[0, .14], [.46, .14], [.6, .22], [.7, .32], [.75, .5], [.76, H]], 0, H), inner));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.78, .021, 14, 140), inner);
+  rim.rotation.x = Math.PI / 2; rim.position.y = H; g.add(rim);
+  const h = tube([[.79, .86, 0], [1.04, .9, 0], [1.16, .68, 0], [1.05, .45, 0], [.79, .42, 0]], .05, inner);
+  h.scale.z = .75; g.add(h);
+  return { g, body };
+}
+function buildCupTower(n) {
+  const T = makeTex(2048, Math.round(2048 * STACK.H / (TAU * STACK.R)));
+  const outer = glossy({ map: T.tex, side: THREE.DoubleSide }), inner = glossy({ side: THREE.DoubleSide });
+  const wire = std({ color: 0xeeeeee, metalness: .55, roughness: .3 });
+  const g = new THREE.Group(), bodies = new THREE.Group(), y0 = n > 1 ? .12 : 0;
+  for (let i = 0; i < n; i++) {
+    const c = stackCup(outer, inner); c.g.position.y = y0 + i * STACK.pitch; g.add(c.g);
+    c.g.remove(c.body); c.body.position.y = c.g.position.y; bodies.add(c.body);
+  }
+  g.add(bodies);
+  const top = y0 + (n - 1) * STACK.pitch + STACK.H + .06;
+  if (n > 1) {                       // suporte de arame: aro da base, cruzeta sob a primeira xícara, 4 hastes e aro no alto
+    const r = .022, ring = (rad, y) => { const m = new THREE.Mesh(new THREE.TorusGeometry(rad, r, 10, 160), wire); m.rotation.x = Math.PI / 2; m.position.y = y; g.add(m); };
+    ring(1.45, r); ring(.92, top); ring(.45, .1);
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + k * Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a), P = (d, y) => [d * cs, y, d * sn];
+      g.add(tube([P(1.45, r), P(1.2, .05), P(.98, .2), P(.92, .4), P(.92, top * .7), P(.92, top)], r, wire, false, 80));
+      g.add(tube([P(1.3, .03), P(.7, .08), P(0, .1)], r, wire, false, 20));
+    }
+  }
+  g.rotation.y = Math.PI / 2;            // estampa de frente, alças à direita
+  const Hh = T.canvas.height, gap = Math.round(2048 * 40 / 360 / 2);
+  return { group: g, printable: bodies, tex: T, clip: true, height: top,
+    label: n > 1 ? 'Área de impressão: volta inteira (a mesma arte em todas as xícaras)' : 'Área de impressão: volta inteira (as pontas encontram a alça)',
+    area: { x: gap, y: Math.round(Hh * .05), w: 2048 - gap * 2, h: Math.round(Hh * .6) },
+    apply(c) { inner.color.set(c.inner); if (c.rack) wire.color.set(c.rack); } };
+}
+const cupColors = [{ key: 'body', label: 'Cor da xícara', pal: PAL.geral, def: '#ffffff' }, { key: 'inner', label: 'Interior e alça', pal: PAL.geral, def: '#ffffff' }];
+const rackColor = { key: 'rack', label: 'Suporte de arame', pal: PAL.metal, def: '#ffffff' };
+defProduct('xicara75', {
+  name: 'Xícara 75 ml', desc: 'Porcelana empilhável, sem pires', scale: 1.05, colors: cupColors,
+  build() {
+    const m = buildCupTower(1); m.group.position.y = -.5;
+    return { ...m, ground: -.5, cam: { theta: 1.0, phi: 1.25, dist: 6.6 } };
+  },
+});
+defProduct('torre2', {
+  name: 'Torre com duas xícaras', desc: '2 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor],
+  build() {
+    const m = buildCupTower(2); m.group.position.y = -m.height / 2;
+    return { ...m, ground: -m.height / 2, cam: { theta: 1.0, phi: 1.32, dist: 8.4 } };
+  },
+});
+defProduct('torre4', {
+  name: 'Torre de quatro xícaras', desc: '4 xícaras 75 ml com suporte', scale: 1.05, colors: [...cupColors, rackColor],
+  build() {
+    const m = buildCupTower(4); m.group.position.y = -m.height / 2;
+    return { ...m, ground: -m.height / 2, cam: { theta: 1.0, phi: 1.36, dist: 11 } };
   },
 });
 defProduct('garrafa', {

@@ -237,7 +237,7 @@ async function makeThumbs() {
     await new Promise(r => setTimeout(r, 0));
     if (job !== thumbJob) return;
     try {
-      const TH = { caneca: .45, chopp: .45, xicara: .5 }, keep = state.cam[id];
+      const TH = { caneca: .45, chopp: .45, xicara: .5, xicara75: .5, torre2: .5, torre4: .5 }, keep = state.cam[id];
       if (TH[id] != null && is3D(id) && !keep) state.cam[id] = { ...model(id).cam, theta: TH[id] };   // miniatura com a arte de frente
       const c = is3D(id) ? snap3D(id, 420) : exportCanvas(id, 0, false);
       if (TH[id] != null && !keep) delete state.cam[id];
