@@ -13,7 +13,7 @@ const PAL = {
 const CATEGORIES = [
   ['Vestuário', ['camiseta', 'body', 'bone', 'chinelo', 'mascara']],
   ['Canecas e bebidas', ['caneca', 'xicara', 'xicara75', 'torre2', 'torre4', 'chopp', 'garrafa']],
-  ['Decoração', ['azulejo', 'relogio', 'almofada']],
+  ['Decoração', ['azulejo', 'relogio', 'almofada', 'toalha']],
   ['Brindes e acessórios', ['botton', 'bottonCartao', 'chaveiro', 'almochaveiro', 'mousepad']],
 ];
 const PRODUCTS = {};
@@ -527,6 +527,98 @@ defProduct('almofada', {
     return { group: g, printable: front, tex: T, area: inf.areaPx(T.canvas.width, { x: 0, y: 0, w: 1000, h: 1000 }),
       ground: -1.1, cam: { theta: .3, phi: 1.4, dist: 8.4 },
       apply(c) { back.color.set(shadeHex(c.body, -.04)); trim.color.set(c.trim); } };
+  },
+});
+/* ------------------------------------------------------------------ toalha de rosto */
+// toalha felpuda dobrada num varão cromado; só a faixa de poliéster (branca) recebe a sublimação
+const TOWEL = { W: 3.2, D: 2.5, Dback: 2.3, R: .1, bandTop: .42, bandBot: .71, bandW: .93 };
+function towelDrape(x, t) {            // afastamento da frente (t = 0 no varão, 1 na barra de baixo)
+  return t * .06 + t * .028 * Math.sin(x * 2.3 + .7) + t * t * .012 * Math.sin(x * 7.1 + 1.9);
+}
+function terryTexture(L) {          // felpa em tons de cinza (a cor vem do material); barras, laterais e moldura da faixa
+  const { W, D, bandTop, bandBot, bandW } = TOWEL, S = 1024, H = Math.round(S * L / W), k = S / W;
+  const c = document.createElement('canvas'); c.width = S; c.height = H;
+  const x = c.getContext('2d'), R = rng(17);
+  x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, S, H);
+  for (let i = 0; i < S * H / 4; i++) {
+    const px = R() * S, py = R() * H, v = R();
+    x.fillStyle = v < .5 ? `rgba(0,0,0,${.015 + v * .05})` : `rgba(255,255,255,${.2 + (v - .5) * .6})`;
+    x.fillRect(px, py, 1 + R(), 1 + R());
+  }
+  // canvas: y = 0 é o fim de trás; a frente termina embaixo do canvas
+  const yOf = s => H - s * k;
+  const woven = (y0, y1, x0 = 0, x1 = S) => {      // tecido plano (sem felpa) com fios finos
+    x.fillStyle = '#f1f1f1'; x.fillRect(x0, y0, x1 - x0, y1 - y0);
+    for (let y = y0; y < y1; y += 3) { x.fillStyle = 'rgba(0,0,0,.07)'; x.fillRect(x0, y, x1 - x0, 1); }
+    x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(x0, y0, x1 - x0, 2); x.fillRect(x0, y1 - 2, x1 - x0, 2);
+  };
+  const hem = .07 * k;
+  woven(H - hem, H); woven(0, hem);                                  // barras das pontas
+  // moldura em relevo em volta da faixa (acima e abaixo)
+  const sTop = D * (1 - bandTop), sBot = D * (1 - bandBot), m = .05;
+  woven(yOf(sTop + m + .045), yOf(sTop + m)); woven(yOf(sBot - m), yOf(sBot - m - .045));
+  x.fillStyle = '#f3f3f3'; x.fillRect(S * (1 - bandW) / 2 - 6, yOf(sTop + .01), S * bandW + 12, (sTop - sBot + .02) * k);
+  // laterais costuradas
+  const side = .035 * k;
+  x.fillStyle = 'rgba(0,0,0,.1)'; x.fillRect(0, 0, side, H); x.fillRect(S - side, 0, side, H);
+  x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(side - 2, 0, 2, H); x.fillRect(S - side, 0, 2, H);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = maxAniso;
+  return t;
+}
+defProduct('toalha', {
+  name: 'Toalha de rosto', desc: 'Felpuda com faixa para sublimação', fabric: true,
+  colors: [{ key: 'towel', label: 'Cor da toalha', pal: PAL.tecido, def: '#f8c8dc' }, { key: 'body', label: 'Fundo da faixa', pal: PAL.tecido, def: '#ffffff' }],
+  build() {
+    const { W, D, Dback, R, bandTop, bandBot, bandW } = TOWEL, L = D + Math.PI * R + Dback;
+    // caminho da toalha (s ao longo do comprimento): frente subindo, volta no varão, verso descendo
+    const at = (xx, s) => {
+      if (s < D) { const t = (D - s) / D; return new THREE.Vector3(xx, -(D - s), R + towelDrape(xx, t)); }
+      if (s < D + Math.PI * R) { const a = (s - D) / R; return new THREE.Vector3(xx, R * Math.sin(a), R * Math.cos(a)); }
+      const t = (s - D - Math.PI * R) / Dback; return new THREE.Vector3(xx, -(s - D - Math.PI * R), -R - t * .03);
+    };
+    const NX = 80, NS = 240, pos = [], uv = [], idx = [];
+    const sOf = j => { const f = j / NS; return f * L; };
+    for (let j = 0; j <= NS; j++) for (let i = 0; i <= NX; i++) {
+      const p = at(-W / 2 + W * i / NX, sOf(j)); pos.push(p.x, p.y, p.z); uv.push(i / NX, sOf(j) / L);
+    }
+    for (let j = 0; j < NS; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const terry = terryTexture(L);
+    const towel = fabric({ map: terry, bumpMap: terry, bumpScale: .1, roughness: 1, side: THREE.DoubleSide });
+    const g = new THREE.Group(), cloth = new THREE.Mesh(geo, towel);
+    cloth.receiveShadow = true; g.add(cloth);
+    // espessura: bainhas nas pontas e nas laterais
+    const edge = s => [...Array(41)].map((_, i) => at(-W / 2 + W * i / 40, s));
+    g.add(tube(edge(.012), .022, towel, false, 80), tube(edge(L - .012), .022, towel, false, 80));
+    [-1, 1].forEach(sx => g.add(tube([...Array(81)].map((_, j) => at(sx * (W / 2 - .006), L * j / 80)), .016, towel, false, 200)));
+    // faixa de poliéster (área de impressão), acompanhando o caimento da frente
+    const Wb = W * bandW, Hb = D * (bandBot - bandTop), T = makeTex(2048, Math.round(2048 * Hb / Wb));
+    const bgeo = new THREE.PlaneGeometry(Wb, Hb, 60, 24), bp = bgeo.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      const xx = bp.getX(i), yy = -D * (bandTop + bandBot) / 2 + bp.getY(i);
+      bp.setXYZ(i, xx, yy, R + towelDrape(xx, -yy / D) + .012);
+    }
+    bgeo.computeVertexNormals();
+    const band = new THREE.Mesh(bgeo, fabric({ map: T.tex, roughness: .78 })); band.receiveShadow = true; g.add(band);
+    // varão cromado com ponteiras e suportes de bancada
+    const chrome = metal({ color: 0xeeeeee, roughness: .12 }), bl = W + .7, br = .075;
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(br, br, bl, 40), chrome); bar.rotation.z = Math.PI / 2; g.add(bar);
+    const yBase = -D - .35;
+    [-1, 1].forEach(sx => {
+      const capm = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, .14, 40), chrome);
+      capm.rotation.z = Math.PI / 2; capm.position.x = sx * (bl / 2 + .05); g.add(capm);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, -yBase, 24), chrome);
+      post.position.set(sx * (bl / 2 - .12), yBase / 2, -.0); g.add(post);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(.3, .32, .05, 48), chrome);
+      foot.position.set(sx * (bl / 2 - .12), yBase + .025, 0); g.add(foot);
+    });
+    const top = 1.15; g.position.y = top;
+    return { group: g, printable: band, tex: T, label: 'Área de impressão: faixa de poliéster',
+      area: { x: 0, y: 0, w: 2048, h: T.canvas.height },
+      ground: top + yBase, cam: { theta: .2, phi: 1.45, dist: 9.2 },
+      apply(c) { towel.color.set(c.towel); } };
   },
 });
 defProduct('almochaveiro', {
