@@ -17,7 +17,7 @@
       if (m.custom) return { AW: m.area.w * 2, AH: m.area.h * 2, bg: c.body, wrap: false };
       // superfície inteira do produto (a textura), nas mesmas unidades da área
       const T = m.tex.canvas, surf = { x: -m.area.x, y: -m.area.y, w: T.width, h: T.height };
-      return { img: editArt(), AW: m.area.w, AH: m.area.h, bg: c.body, label: editCup() >= 0 ? `Xícara ${editCup() + 1} · arte pode cobrir a xícara toda` : m.clip ? 'Área sugerida · a arte pode cobrir o produto todo' : m.label, surf, fitSurf: !!(m.clip || m.wrap) };
+      return { img: editArt(), AW: m.area.w, AH: m.area.h, bg: c.body, label: editCup() >= 0 ? `${partName(state.product, editCup())} · a arte pode cobrir ${PRODUCTS[state.product].parts ? 'o lado todo' : 'a xícara toda'}` : m.clip ? 'Área sugerida · a arte pode cobrir o produto todo' : m.label, surf, fitSurf: !!(m.clip || m.wrap) };
     }
     const a = tplArea(getTpl(id)); return { AW: Math.max(1, a.w), AH: Math.max(1, a.h), bg: '#ffffff' };
   }

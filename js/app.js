@@ -21,6 +21,7 @@ const nameOf = id => PRODUCTS[id]?.name || getTpl(id)?.name || '';
 state.cup = 0; state.cupArt = {}; let cupStamp = 0;
 const multiCup = id => !!(PRODUCTS[id]?.toggles.some(d => d.key === 'multi') && togglesOf(id).multi);
 const cupCount = id => model(id).texs?.length || 1;
+const partName = (id, i) => PRODUCTS[id]?.parts?.[i] || `Xícara ${i + 1}`;   // chaveiro: Frente / Verso
 const cupKey = (id, i) => i ? id + '#' + i : id;            // a 1ª xícara usa a posição principal do produto
 const cupArt = (id, i) => state.cupArt[id + '#' + i] || currentArt();
 function editCup() { const id = state.product; return id && multiCup(id) ? Math.min(state.cup, cupCount(id) - 1) : -1; }
@@ -352,7 +353,7 @@ function renderOptions() {
   P.toggles.forEach(d => {
     const l = document.createElement('label'); l.className = 'check';
     l.innerHTML = `<input type="checkbox" ${tg[d.key] ? 'checked' : ''}> ${d.label}`;
-    l.querySelector('input').onchange = e => { (state.toggles[id] ||= {})[d.key] = e.target.checked; savePrefs(); thumbsDirty = true; draw(); if (d.key === 'multi') { syncCupUI(); if (e.target.checked) toast('Escolha a xícara em “Posição da arte” e envie a arte de cada uma'); } };
+    l.querySelector('input').onchange = e => { (state.toggles[id] ||= {})[d.key] = e.target.checked; savePrefs(); thumbsDirty = true; draw(); if (d.key === 'multi') { syncCupUI(); if (e.target.checked) toast(P.parts ? 'Escolha frente ou verso em “Posição da arte” e envie a arte de cada lado' : 'Escolha a xícara em “Posição da arte” e envie a arte de cada uma'); } };
     box.append(l);
   });
 }
@@ -824,12 +825,12 @@ function syncCupUI() {
   seg.classList.toggle('hidden', !on); box.classList.toggle('hidden', !on);
   if (!on) return;
   const n = cupCount(id), cur = editCup();
-  seg.innerHTML = Array.from({ length: n }, (_, i) => `<button data-i="${i}" class="${i === cur ? 'on' : ''}">Xícara ${i + 1}</button>`).join('');
+  seg.innerHTML = Array.from({ length: n }, (_, i) => `<button data-i="${i}" class="${i === cur ? 'on' : ''}">${partName(id, i)}</button>`).join('');
   seg.querySelectorAll('button').forEach(b => b.onclick = () => { state.cup = +b.dataset.i; syncUI(); });
   const own = !!state.cupArt[id + '#' + cur];
   box.innerHTML = `<button class="btn sm" data-a="up"><svg class="i"><use href="#i-upload"/></svg>${own ? 'Trocar arte' : 'Enviar arte'}</button>` +
     (own ? `<button class="btn sm" data-a="rm">Usar arte principal</button>` : '') +
-    `<p class="hint"><svg class="i"><use href="#i-info"/></svg><span>${own ? `A xícara ${cur + 1} tem arte própria.` : `A xícara ${cur + 1} ainda usa a arte principal.`} Dois cliques numa xícara também a selecionam.</span></p>`;
+    `<p class="hint"><svg class="i"><use href="#i-info"/></svg><span>${partName(id, cur)}: ${own ? 'com arte própria.' : 'ainda usa a arte principal.'} ${PRODUCTS[id].parts ? 'Dois cliques num lado também o selecionam.' : 'Dois cliques numa xícara também a selecionam.'}</span></p>`;
   box.querySelector('[data-a=up]').onclick = () => { const f = $('#extraFile'); f.dataset.key = 'cup'; f.click(); };
   const rm = box.querySelector('[data-a=rm]');
   if (rm) rm.onclick = () => { delete state.cupArt[id + '#' + cur]; cupStamp++; thumbsDirty = true; draw(); syncCupUI(); };
@@ -837,7 +838,7 @@ function syncCupUI() {
 $('#extraFile').onchange = async e => {
   const f = e.target.files[0], key = e.target.dataset.key; e.target.value = ''; if (!f) return;
   if (key === 'cup') {
-    try { state.cupArt[state.product + '#' + editCup()] = await loadImage(f); cupStamp++; thumbsDirty = true; draw(); syncCupUI(); toast(`Arte aplicada na xícara ${editCup() + 1}`); }
+    try { state.cupArt[state.product + '#' + editCup()] = await loadImage(f); cupStamp++; thumbsDirty = true; draw(); syncCupUI(); toast(`Arte aplicada: ${partName(state.product, editCup())}`); }
     catch (er) { toast('Não consegui abrir essa imagem'); }
     return;
   }

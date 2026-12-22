@@ -14,7 +14,7 @@ const CATEGORIES = [
   ['Vestuário', ['camiseta', 'body', 'bone', 'chinelo', 'mascara']],
   ['Canecas e bebidas', ['caneca', 'xicara', 'xicara75', 'torre2', 'torre4', 'chopp', 'garrafa']],
   ['Decoração', ['azulejo', 'relogio', 'almofada', 'toalha']],
-  ['Brindes e acessórios', ['botton', 'bottonCartao', 'chaveiro', 'almochaveiro', 'mousepad']],
+  ['Brindes e acessórios', ['botton', 'bottonCartao', 'chaveiro', 'chaveiroQuadrado', 'almochaveiro', 'mousepad']],
 ];
 const PRODUCTS = {};
 function defProduct(id, d) { PRODUCTS[id] = { id, scale: 1, colors: [], toggles: [], ...d }; }
@@ -659,6 +659,50 @@ defProduct('chaveiro', {
     const ph = T.canvas.height;
     return { group: g, printable: plate, tex: T, area: { x: 40, y: Math.round(ph * .2), w: 944, h: Math.round(ph * .76) },
       ground: -1.12, cam: { theta: .15, phi: 1.45, dist: 6.4 } };
+  },
+});
+
+/* ------------------------------------------------------------------ chaveiro quadrado */
+// elo oval no plano XY (a = meia altura, b = meia largura, r = arame); gire em Y para alternar os elos
+function chainLink(a, b, r, m) {
+  const k = a - b, pts = [];
+  for (let i = 0; i <= 12; i++) { const t = Math.PI * i / 12; pts.push([b * Math.cos(t), k + b * Math.sin(t), 0]); }
+  for (let i = 0; i <= 12; i++) { const t = Math.PI * (1 + i / 12); pts.push([b * Math.cos(t), -k + b * Math.sin(t), 0]); }
+  return tube(pts, r, m, true, 72);
+}
+defProduct('chaveiroQuadrado', {
+  name: 'Chaveiro quadrado', desc: 'Polímero com corrente, frente e verso', scale: .86, parts: ['Frente', 'Verso'],
+  colors: [{ key: 'body', label: 'Cor de fundo', pal: PAL.geral, def: '#ffffff' }, { key: 'side', label: 'Lateral', pal: PAL.geral, def: '=body' },
+    { key: 'chain', label: 'Corrente e argola', pal: PAL.metal, def: '#c0c0c0' }],
+  toggles: [{ key: 'multi', label: 'Arte diferente na frente e no verso', def: false }],
+  build() {
+    const S = 1.55, th = .07, bev = .014, F = S - 2 * bev, holeY = S / 2 - .115;
+    const shape = roundedRect(F, F, .09), hole = new THREE.Path(); hole.absarc(0, holeY, .05, 0, TAU, true); shape.holes.push(hole);
+    const side = glossy(), g = new THREE.Group();
+    const plate = slab(shape, th, bev, side, side); plate.position.z = -th / 2; g.add(plate);
+    // frente e verso são faces separadas (o verso não sai espelhado e pode ter arte própria)
+    const texs = [makeTex(1536, 1536), makeTex(1536, 1536)], mats = texs.map(T => glossy({ map: T.tex, roughness: .15 }));
+    const fgeo = new THREE.ShapeGeometry(shape, 40), p = fgeo.attributes.position, uv = fgeo.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / F + .5, p.getY(i) / F + .5);
+    const faces = new THREE.Group(); g.add(faces);
+    [0, 1].forEach(i => {
+      const f = new THREE.Mesh(fgeo, mats[0]); f.rotation.y = i * Math.PI; f.position.z = (i ? -1 : 1) * (th / 2 + bev + .002);
+      f.userData.cup = i; faces.add(f);
+    });
+    // elo que atravessa o furo, correntinha e argola dupla
+    const chain = metal({ roughness: .2 }), r = .016, a = .1, eye = .125;
+    const e = chainLink(eye, .085, r, chain); e.rotation.y = Math.PI / 2; e.position.y = holeY - .05 + r + eye; g.add(e);
+    let y = e.position.y + eye - 2 * r;                       // base do próximo elo
+    for (let i = 0; i < 4; i++) { const l = chainLink(a, .055, r, chain); l.rotation.y = i % 2 * Math.PI / 2; l.position.y = y + a; g.add(l); y += 2 * a - 2 * r; }
+    const R = .35, w = .021, turns = 2, coil = [];
+    y += r - w;
+    for (let i = 0; i <= 96; i++) { const t = i / 96, an = .6 + t * turns * TAU; coil.push([R * Math.cos(an), R * Math.sin(an), (t - .5) * 4 * w]); }
+    const ring = new THREE.Group(); ring.position.y = y + R; ring.add(tube(coil, w, chain, false, 260)); g.add(ring);
+    [coil[0], coil[96]].forEach(q => { const s = new THREE.Mesh(new THREE.SphereGeometry(w, 14, 10), chain); s.position.set(...q); ring.add(s); });
+    const bottom = -S / 2, top = y + 2 * R + w; g.position.y = -(top + bottom) / 2;
+    return { group: g, printable: faces, tex: texs[0], texs, label: 'Área de impressão: face inteira do chaveiro',
+      area: { x: 0, y: 0, w: 1536, h: 1536 }, ground: g.position.y + bottom, cam: { theta: .2, phi: 1.45, dist: 6.6 },
+      apply(c, tg) { side.color.set(c.side); chain.color.set(c.chain); faces.children[1].material = tg.multi ? mats[1] : mats[0]; } };
   },
 });
 
