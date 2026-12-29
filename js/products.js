@@ -8,6 +8,7 @@ const PAL = {
   geral: ['#ffffff', '#111111', '#c92a2a', '#1971c2', '#2f9e44', '#f08c00', '#e64980', '#7048e8', '#fcc419'],
   tecido: ['#ffffff', '#151515', '#9a9a9a', '#1f2a44', '#c92a2a', '#1971c2', '#2f9e44', '#fcc419', '#f3d9b1', '#f8c8dc', '#a5d8ff'],
   madeira: ['#c8a27a', '#a0754d', '#6b4a2f', '#e9d8bd', '#ffffff', '#111111'],
+  suporte: ['#111111', '#ffffff', '#c8a27a', '#a0754d', '#6b4a2f', '#e9d8bd'],
   metal: ['#ffffff', '#c0c0c0', '#111111', '#c92a2a', '#1971c2', '#2f9e44', '#e64980', '#fcc419'],
 };
 const CATEGORIES = [
@@ -722,62 +723,52 @@ defProduct('mousepad', {
 });
 
 /* ------------------------------------------------------------------ azulejo e relógio */
-// peça reta entre dois pontos (ripa de madeira)
-function beam(p0, p1, w, t, m) {
-  const a = new THREE.Vector3(...p0), b = new THREE.Vector3(...p1), d = b.clone().sub(a), len = d.length();
-  const g = new THREE.BoxGeometry(w, len, t, 1, 1, 1), mesh = new THREE.Mesh(g, m);
-  mesh.position.copy(a).addScaledVector(d, .5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-  return mesh;
-}
-// azulejo de cerâmica em pé num cavalete de madeira (pernas em A, aparador na frente e perna de trás)
-function buildTileOnStand(size, wood) {
-  const T = makeTex(2048, 2048), th = .075, bev = .016;
+// azulejo fino de cantos retos apoiado em dois pés soltos (encaixe na frente e cauda em arco atrás)
+function buildTileOnStand(size, support) {
+  const T = makeTex(2048, 2048), k = size / 1.6, bev = .006, th = .042 * k, t = th + 2 * bev;
   const face = glossy({ map: T.tex, roughness: .1, clearcoatRoughness: .04 }), side = glossy({ color: 0xffffff, roughness: .25 });
-  const tile = slab(roundedRect(size - 2 * bev, size - 2 * bev, .03), th, bev, face, side);
-  const backer = new THREE.Mesh(new THREE.PlaneGeometry(size * .985, size * .985), std({ color: 0xd9cdb8, roughness: .95 }));
+  const tile = slab(roundedRect(size - 2 * bev, size - 2 * bev, .008), th, bev, face, side);
+  const backer = new THREE.Mesh(new THREE.PlaneGeometry(size * .99, size * .99), std({ color: 0xe6e4df, roughness: .9 }));
   backer.rotation.y = Math.PI; backer.position.z = -bev - .001;
-  const tg = new THREE.Group(); tg.add(tile, backer);
-  const a = .23, ledgeY = .13, ld = .2;               // inclinação, altura e profundidade do aparador
-  tg.position.set(0, ledgeY + .045 + size / 2, -th + .01);
-  const lean = new THREE.Group(); lean.add(tg); lean.rotation.x = -a;
-  // pernas da frente (em A), atrás do azulejo
-  const zl = -th - bev - .035, H = size * 1.16 + ledgeY, lw = .075, lt = .05;
-  lean.add(beam([-size * .5, 0, zl], [-.05, H, zl], lw, lt, wood), beam([size * .5, 0, zl], [.05, H, zl], lw, lt, wood));
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(.2, .1, lt), wood); cap.position.set(0, H - .04, zl); lean.add(cap);
-  // aparador + borda da frente
-  const ledge = new THREE.Mesh(new THREE.BoxGeometry(size * 1.08, .045, ld), wood); ledge.position.set(0, ledgeY + .022, zl + lt / 2 + ld / 2 - .02); lean.add(ledge);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(size * 1.08, .085, .028), wood); lip.position.set(0, ledgeY + .06, ledge.position.z + ld / 2 - .014); lean.add(lip);
-  // travessa de baixo
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(size * .9, .05, lt * .8), wood); bar.position.set(0, size * .55, zl - lt * .5); lean.add(bar);
+  const tg = new THREE.Group(); tg.add(tile, backer); tg.position.set(0, size / 2, bev);
+  const a = .2, seat = .13 * k;                       // inclinação e altura do encaixe
+  const lean = new THREE.Group(); lean.add(tg); lean.position.y = seat; lean.rotation.x = -a;
   const g = new THREE.Group(); g.add(lean);
-  // perna de trás: do topo até o chão
-  lean.updateMatrixWorld(true);
-  const top = new THREE.Vector3(0, H - .08, zl - lt / 2).applyMatrix4(lean.matrixWorld);
-  const foot = [0, 0, top.z - top.y * .4];
-  g.add(beam([top.x, top.y, top.z - .03], foot, lw, lt, wood));
-  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .16, 16), metal({ color: 0xb8b0a0 })); hinge.rotation.z = Math.PI / 2; hinge.position.copy(top); g.add(hinge);
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { g, tile, lean, tg, T };
+  // perfil do pé visto de lado: x = profundidade (frente positiva), y = altura; in_() acompanha a inclinação do azulejo
+  const fb = .007, sh = new THREE.Shape();
+  const in_ = (u, v) => [u * Math.cos(a) - v * Math.sin(a), seat + u * Math.sin(a) + v * Math.cos(a)];
+  const lip = in_(t + fb + .065 * k, .05 * k);
+  sh.moveTo(-.1 * k, fb); sh.lineTo(lip[0] + .012 * k, fb); sh.lineTo(...lip);
+  sh.lineTo(...in_(t + fb, .05 * k)); sh.lineTo(...in_(t + fb, -fb)); sh.lineTo(...in_(-fb, -fb)); sh.lineTo(...in_(-fb, .085 * k));
+  sh.lineTo(...in_(-.07 * k, .085 * k));
+  sh.quadraticCurveTo(-.5 * k, .24 * k, -.8 * k, .055 * k);      // dorso da cauda
+  sh.lineTo(-.755 * k, fb);
+  sh.quadraticCurveTo(-.46 * k, .165 * k, -.1 * k, fb);          // arco por baixo
+  const w = .085 * k, geo = new THREE.ExtrudeGeometry(sh, { depth: w - 2 * fb, bevelEnabled: true, bevelThickness: fb, bevelSize: fb, bevelSegments: 3, curveSegments: 40 });
+  geo.translate(0, 0, -w / 2 + fb); geo.rotateY(-Math.PI / 2);
+  [-1, 1].forEach(d => { const foot = new THREE.Mesh(geo, support); foot.position.x = d * size * .34; g.add(foot); });
+  castAll(g);
+  return { g, tile, tg, T };
 }
 defProduct('azulejo', {
   name: 'Azulejo com suporte', desc: '15 x 15 cm',
-  colors: [{ key: 'body', label: 'Cor de fundo', pal: PAL.geral, def: '#ffffff' }, { key: 'wood', label: 'Suporte', pal: PAL.madeira, def: '#c8a27a' }],
+  colors: [{ key: 'body', label: 'Cor de fundo', pal: PAL.geral, def: '#ffffff' }, { key: 'stand', label: 'Suporte', pal: PAL.suporte, def: '#111111' }],
   build() {
-    const wood = std({ roughness: .75 }), { g, tile, T } = buildTileOnStand(1.6, wood);
-    g.position.y = -1;
+    const stand = std({ roughness: .35 }), { g, tile, T } = buildTileOnStand(1.6, stand);
+    g.position.y = -.85;
     return { group: g, printable: tile, tex: T, area: { x: 0, y: 0, w: 2048, h: 2048 },
-      ground: -1, cam: { theta: 1.5, phi: 1.36, dist: 7.6 }, apply(c) { wood.color.set(c.wood); } };
+      ground: -.85, cam: { theta: .42, phi: 1.36, dist: 7.6 }, apply(c) { stand.color.set(c.stand); } };
   },
 });
 defProduct('relogio', {
   name: 'Relógio de azulejo', desc: '20 x 20 cm com suporte',
   colors: [{ key: 'body', label: 'Cor de fundo', pal: PAL.geral, def: '#ffffff' }, { key: 'hands', label: 'Ponteiros e números', pal: PAL.geral, def: '#111111' },
-    { key: 'wood', label: 'Suporte', pal: PAL.madeira, def: '#c8a27a' }],
+    { key: 'stand', label: 'Suporte', pal: PAL.suporte, def: '#111111' }],
   toggles: [{ key: 'numbers', label: 'Números do relógio', def: true }],
   build() {
-    const wood = std({ roughness: .75 }), S = 2, { g, tile, tg, T } = buildTileOnStand(S, wood);
+    const stand = std({ roughness: .35 }), S = 2, { g, tile, tg, T } = buildTileOnStand(S, stand);
     const hm = std({ roughness: .4, metalness: .3 }), red = std({ color: 0xc92a2a });
-    const z = .075 + .016, c = new THREE.Group(); c.position.set(0, 0, z); tg.add(c);
+    const z = .042 * S / 1.6 + .006, c = new THREE.Group(); c.position.set(0, 0, z); tg.add(c);
     // ponteiros com formato (afinam na ponta, com rabicho)
     const hand = (len, w, tail, ang, m, dz) => {
       const sh = new THREE.Shape(); sh.moveTo(-w * .6, -tail); sh.lineTo(-w / 2, 0); sh.lineTo(-w * .22, len * .92); sh.lineTo(0, len); sh.lineTo(w * .22, len * .92); sh.lineTo(w / 2, 0); sh.lineTo(w * .6, -tail); sh.lineTo(-w * .6, -tail);
@@ -790,11 +781,11 @@ defProduct('relogio', {
     const capm = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .07, 28), hm); capm.rotation.x = Math.PI / 2; capm.position.z = .035; c.add(capm);
     const cap2 = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .08, 16), red); cap2.rotation.x = Math.PI / 2; cap2.position.z = .05; c.add(cap2);
     // máquina do relógio atrás do azulejo
-    const mech = new THREE.Mesh(new THREE.BoxGeometry(.56, .56, .16), std({ color: 0x1b1b1b, roughness: .5 })); mech.position.z = -.016 - .08; tg.add(mech);
-    g.position.y = -1.15;
+    const mech = new THREE.Mesh(new THREE.BoxGeometry(.56, .56, .16), std({ color: 0x1b1b1b, roughness: .5 })); mech.position.z = -.006 - .08; tg.add(mech);
+    g.position.y = -1.08;
     return { group: g, printable: tile, tex: T, area: { x: 0, y: 0, w: 2048, h: 2048 },
-      ground: -1.15, cam: { theta: 1.5, phi: 1.36, dist: 8.8 },
-      apply(cc) { wood.color.set(cc.wood); hm.color.set(cc.hands); },
+      ground: -1.08, cam: { theta: .42, phi: 1.36, dist: 8.8 },
+      apply(cc) { stand.color.set(cc.stand); hm.color.set(cc.hands); },
       paintExtra(ctx, W, H, cc, tg) {
         if (!tg.numbers) return;
         ctx.save(); ctx.fillStyle = cc.hands; ctx.font = `700 ${W * .075}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
